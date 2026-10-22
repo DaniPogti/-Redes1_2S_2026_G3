@@ -82,3 +82,142 @@ A continuación, se documentan los enlaces físicos estratégicos establecidos d
 | **Enlace Paralelo 2** | SW-9 | FastEthernet0/21 | SW-10 | FastEthernet0/21 |
 
 > **Justificación Técnica (Preparación EtherChannel):** Con este esquema jerárquico, todos los servidores poseen un camino físico hacia el router R-Central2 y luego hacia el núcleo. Al colocar dos cables paralelos entre los switches (SW-8, SW-9 y SW-10), se cumple el requisito de diseño de preparar la topología física para LACP/PAgP (EtherChannel). Esto permitirá a la Fase 3 sumar lógicamente el ancho de banda de ambos cables para prevenir cuellos de botella masivos en el Data Center.
+
+---
+
+## Implementación lógica: Sede Oriente y Data Center 
+
+### 5. Alcance, responsables y estado
+
+La implementación **independiente** de la Sede Oriente y del Data Center está funcional según los resultados de consola y las pruebas de conectividad realizadas el 21 de octubre de 2026. La topología entregada incorpora HSRP, RIPv2, OSPF en el backbone, rutas estáticas en Central y dos EtherChannel LACP. **La parte 3 del proyecto conjunto no está completada íntegramente:** falta la convergencia nacional OSPF–EIGRP–RIP y la validación de las cuatro sedes una vez que el integrante 2 configure Norte y Occidente.
+
+> **Alcance de esta verificación:** estas afirmaciones se basan en las salidas de CLI y las pruebas compartidas durante la implementación y recuperación tras el cierre inesperado de Packet Tracer. 
+
+| Entrega / ámbito | Estado documentado | Quién puede completarlo |
+|---|---|---|
+| Oriente: VLAN 83/93, trunk, Rapid PVST+, HSRP, RIP | Implementado; pings y conmutación HSRP verificados | Integrante 3 |
+| Data Center: VLAN 14/24/34, 21 hosts, LACP, inter-VLAN | Implementado; pruebas Po1/Po2 satisfactorias | Integrante 3 |
+| RIP/OSPF y rutas estáticas hacia Central | Operativo en la última revisión CLI; `O E2` y RIP verificadas | Integrante 3 |
+| Respaldo WAN de Oriente | Probado: caída de MS1 Gi0/1, MS2 Active y comunicación mantenida | Integrante 3 |
+| Guardado definitivo y capturas actuales | Se debe confirmar físicamente en Packet Tracer/Git | Integrante 3 |
+| Occidente: VTP, VLAN 13/23/33/43, EIGRP | Pendiente de implementación ajena | Integrante 2 |
+| Norte: VLAN 53/63/73, Rapid PVST+, OSPF | Pendiente de implementación ajena | Integrante 2 |
+| Convergencia completa y pings de cuatro sedes | Pendiente por dependencia de Occidente y Norte | Cierre conjunto, liderado por integrante 3 |
+
+### 6. Tabla de VLAN y direccionamiento
+
+| Sede | VLAN | Nombre | Subred / máscara | Gateway de clientes | Dispositivo de enrutamiento |
+|---|---:|---|---|---|---|
+| Oriente | 83 | `BOVEDA` | `192.168.83.0/26` — `255.255.255.192` | VIP `192.168.83.1` | MS1/MS2 — HSRP |
+| Oriente | 93 | `PLATAFORMA` | `192.168.93.0/25` — `255.255.255.128` | VIP `192.168.93.1` | MS1/MS2 — HSRP |
+| Data Center | 14 | `CORE_BD` | `192.168.14.0/27` — `255.255.255.224` | `192.168.14.1` | R-CENTRAL2 Gi0/1.14 |
+| Data Center | 24 | `WEB_APPS` | `192.168.24.0/26` — `255.255.255.192` | `192.168.24.1` | R-CENTRAL2 Gi0/1.24 |
+| Data Center | 34 | `NOC` | `192.168.34.0/28` — `255.255.255.240` | `192.168.34.1` | R-CENTRAL2 Gi0/1.34 |
+
+
+**Enlaces punto a punto**, todos con máscara `255.255.255.252`:
+
+| Red | Extremo A | Extremo B |
+|---|---|---|
+| `10.0.1.0/30` | MS1 Gi0/1 — `10.0.1.1` | R-CORE1 Gi0/2 — `10.0.1.2` |
+| `10.0.1.4/30` | MS2 Gi0/1 — `10.0.1.5` | R-CORE2 Gi0/0 — `10.0.1.6` |
+| `10.0.2.0/30` | R-CENTRAL1 Gi0/1 — `10.0.2.1` | R-CENTRAL2 Gi0/0 — `10.0.2.2` |
+| `10.0.2.4/30` | R-CORE1 Gi0/1 — `10.0.2.5` | R-CENTRAL1 Gi0/0 — `10.0.2.6` |
+
+### 7. Justificación técnica de Oriente
+
+**Sede Oriente — Centro Financiero Legado.** Se eligieron dos switches multicapa (`MS1` y `MS2`) conectados redundantemente a los switches de acceso `SW-6` y `SW-7` y a dos routers del backbone. La separación lógica mediante las VLAN `BOVEDA` y `PLATAFORMA` reduce los dominios de broadcast, mientras Rapid PVST+ previene bucles de capa 2. Los gateways virtuales HSRP permiten que las estaciones utilicen siempre las direcciones `.1` y que MS2 asuma la función si MS1 deja de estar disponible. El seguimiento de `MS1 Gi0/1` evita mantener como Active a un gateway sin salida hacia el núcleo.
+
+**Configuración clave de HSRP (MS1):**
+
+```cisco
+interface Vlan83
+ standby 83 ip 192.168.83.1
+ standby 83 priority 105
+ standby 83 preempt
+ standby 83 track GigabitEthernet0/1
+!
+interface Vlan93
+ standby 93 ip 192.168.93.1
+ standby 93 priority 105
+ standby 93 preempt
+ standby 93 track GigabitEthernet0/1
+```
+
+El tracking disminuye la prioridad de MS1 de **105 a 95** durante la caída del enlace; MS2 mantiene prioridad **100** y pasa a Active. En operación normal MS1 es Active y MS2 Standby. MS1/2 distribuyen las VLAN de Oriente por RIPv2 hacia sus routers de borde del backbone.
+
+### 8. Justificación técnica del Data Center
+
+**Data Center y Central — Alta Seguridad.** Se dispusieron tres switches de acceso (`SW-8`, `SW-9` y `SW-10`) organizados en una cadena con enlaces EtherChannel de dos puertos: `Po1` entre SW-8/SW-9 y `Po2` entre SW-9/SW-10. LACP permite que un enlace siga transportando tráfico cuando falla temporalmente uno de los cables miembros. Cada switch tiene siete dispositivos finales en su VLAN funcional; las VLAN 14, 24 y 34 se transportan por trunks 802.1Q y `R-CENTRAL2` realiza el enrutamiento inter-VLAN mediante subinterfaces (Router-on-a-Stick).
+
+`R-CENTRAL2` tiene una ruta predeterminada hacia `R-CENTRAL1`; este último mantiene rutas estáticas a las redes 14/24/34 y las anuncia a OSPF usando `redistribute static subnets`. Con ello se conserva el segmento estático exigido por el proyecto y el núcleo puede alcanzar los servicios del Data Center.
+
+**LACP observado:**
+
+```text
+SW-8: Po1(SU), Fa0/23(P), Fa0/24(P)
+SW-9: Po1(SU) y Po2(SU), ambos con sus dos miembros (P)
+SW-10: Po2(SU), Fa0/21(P), Fa0/22(P)
+```
+
+### 9. Redistribución y rutas de respaldo
+
+ R-CORE1 lo siguiente:
+
+```cisco
+router rip
+ version 2
+ distance 100 10.0.1.1 0.0.0.0
+ passive-interface default
+ no passive-interface GigabitEthernet0/2
+ network 10.0.0.0
+ no auto-summary
+!
+router ospf 1
+ redistribute rip subnets
+ redistribute static subnets
+ network 10.0.2.4 0.0.0.3 area 0
+!
+ip route 192.168.83.0 255.255.255.192 10.0.0.2 115
+ip route 192.168.93.0 255.255.255.128 10.0.0.2 115
+```
+
+En estado normal R-CORE1 presenta las rutas `R 192.168.83.0/26 [100/1] via 10.0.1.1` y `R 192.168.93.0/25 [100/1] via 10.0.1.1`. Si se pierde MS1 Gi0/1, se verificó en pruebas anteriores que se usan las rutas estáticas flotantes por `10.0.0.2` (R-CORE2), conservando acceso al Data Center. **No corresponde conservar las rutas experimentales de distancia 95/130** de una prueba posterior; no figuran en el `.pkt` recuperado.
+
+En R-CENTRAL1 se vieron `O E2 192.168.83.0/26` y `O E2 192.168.93.0/25` vía `10.0.2.5`, y la vecindad con R-CORE1 fue `FULL`. OSPF también distribuye los tres prefijos estáticos del Data Center. La redistribución conjunta con **EIGRP aún no se puede probar** sin la implementación de Occidente; hay que planificar filtros y retornos para evitar bucles o anuncios no deseados.
+
+### 10. Pruebas realizadas y evidencias
+
+| Caso probado | Resultado registrado |
+|---|---|
+| Comunicación normal PC56 → `192.168.14.2` | 4/4 tras recuperar el archivo |
+| Comunicación normal PC56 → `192.168.24.2` | 3/4 tras recuperar el archivo; los tres últimos respondieron |
+| Comunicación normal PC56 → `192.168.34.2` | 3/4 tras recuperar el archivo; los tres últimos respondieron |
+| R-CENTRAL1 → PC56 `192.168.83.16` | 5/5 en la prueba anterior al cierre |
+| Servidor Data Center → PC56 / PC63 | 4/4 a ambos destinos en la prueba anterior al cierre |
+| LACP Po1: desconexión de SW-8 Fa0/23 | Po1(SU), Fa0/24(P), pings 4/4, enlace restaurado |
+| LACP Po2: desconexión de SW-9 Fa0/21 | Po2(SU), Fa0/22(P), pings 4/4, enlace restaurado |
+| HSRP falla LAN de MS1 | MS2 tomó Active, luego se restauró |
+| HSRP falla MS1 Gi0/1 + caminos alternativos | MS1 prioridad 95, MS2 Active, rutas de respaldo y pings a VLAN 14/24/34 4/4, según prueba previa |
+| Recuperación tras fallo de Packet Tracer | MS1 Active 105 con tracking; MS2 Standby; R-CORE1 usa RIP 100; R-CENTRAL1 aprende VLAN 83/93 vía OSPF |
+
+**Evidencias gráficas del ZIP y rutas relativas compatibles con GitHub:**
+
+![Mapa general de BanTech GT](Documentacion/evidencias_Ares/imagen3.png)
+
+*Topología del proyecto (captura del paquete original).*
+
+![HSRP previo al tracking](Documentacion/evidencias_Ares/imagen48.png)
+
+*HSRP histórico: prioridad 110. Esta imagen es anterior a la configuración final de prioridad 105 y se conserva como evidencia del proceso, no del estado actual.*
+
+![EtherChannel Po1](Documentacion/evidencias_Ares/imagen97.png)
+
+*EtherChannel SW-8 / LACP en estado `Po1(SU)`.*
+
+![Pings históricos de Data Center](Documentacion/evidencias_Ares/imagen124.png)
+
+*Captura de pruebas de comunicación durante la implementación; el texto de esta sección contiene los resultados más recientes.*
+
+
+
