@@ -89,7 +89,7 @@ A continuación, se documentan los enlaces físicos estratégicos establecidos d
 
 ### 5. Alcance, responsables y estado
 
-La implementación **independiente** de la Sede Oriente y del Data Center está funcional según los resultados de consola y las pruebas de conectividad realizadas el 21 de octubre de 2026. La topología entregada incorpora HSRP, RIPv2, OSPF en el backbone, rutas estáticas en Central y dos EtherChannel LACP. **La parte 3 del proyecto conjunto no está completada íntegramente:** falta la convergencia nacional OSPF–EIGRP–RIP y la validación de las cuatro sedes una vez que el integrante 2 configure Norte y Occidente.
+La implementación **independiente** de la Sede Oriente y del Data Center está funcional según los resultados de consola y las pruebas de conectividad realizadas el 21 de octubre de 2026. La topología entregada incorpora HSRP, RIPv2, OSPF en el backbone, rutas estáticas en Central y dos EtherChannel LACP. **La parte 3 del proyecto conjunto no está completada íntegramente:** falta validar la convergencia nacional OSPF–EIGRP–RIP y las cuatro sedes. El integrante 2 reportó la implementación de Norte y Occidente el 22 de octubre; véase la sección 11 y su registro de evidencia pendiente.
 
 > **Alcance de esta verificación:** estas afirmaciones se basan en las salidas de CLI y las pruebas compartidas durante la implementación y recuperación tras el cierre inesperado de Packet Tracer. 
 
@@ -100,8 +100,8 @@ La implementación **independiente** de la Sede Oriente y del Data Center está 
 | RIP/OSPF y rutas estáticas hacia Central | Operativo en la última revisión CLI; `O E2` y RIP verificadas | Integrante 3 |
 | Respaldo WAN de Oriente | Probado: caída de MS1 Gi0/1, MS2 Active y comunicación mantenida | Integrante 3 |
 | Guardado definitivo y capturas actuales | Se debe confirmar físicamente en Packet Tracer/Git | Integrante 3 |
-| Occidente: VTP, VLAN 13/23/33/43, EIGRP | Pendiente de implementación ajena | Integrante 2 |
-| Norte: VLAN 53/63/73, Rapid PVST+, OSPF | Pendiente de implementación ajena | Integrante 2 |
+| Occidente: VTP, VLAN 13/23/33/43, EIGRP | Implementación reportada en fase 2; validación pendiente de evidencia | Integrante 2 |
+| Norte: VLAN 53/63/73, Rapid PVST+, OSPF | Implementación reportada en fase 2; validación pendiente de evidencia | Integrante 2 |
 | Convergencia completa y pings de cuatro sedes | Pendiente por dependencia de Occidente y Norte | Cierre conjunto, liderado por integrante 3 |
 
 ### 6. Tabla de VLAN y direccionamiento
@@ -184,7 +184,7 @@ ip route 192.168.93.0 255.255.255.128 10.0.0.2 115
 
 En estado normal R-CORE1 presenta las rutas `R 192.168.83.0/26 [100/1] via 10.0.1.1` y `R 192.168.93.0/25 [100/1] via 10.0.1.1`. Si se pierde MS1 Gi0/1, se verificó en pruebas anteriores que se usan las rutas estáticas flotantes por `10.0.0.2` (R-CORE2), conservando acceso al Data Center. **No corresponde conservar las rutas experimentales de distancia 95/130** de una prueba posterior; no figuran en el `.pkt` recuperado.
 
-En R-CENTRAL1 se vieron `O E2 192.168.83.0/26` y `O E2 192.168.93.0/25` vía `10.0.2.5`, y la vecindad con R-CORE1 fue `FULL`. OSPF también distribuye los tres prefijos estáticos del Data Center. La redistribución conjunta con **EIGRP aún no se puede probar** sin la implementación de Occidente; hay que planificar filtros y retornos para evitar bucles o anuncios no deseados.
+En R-CENTRAL1 se vieron `O E2 192.168.83.0/26` y `O E2 192.168.93.0/25` vía `10.0.2.5`, y la vecindad con R-CORE1 fue `FULL`. OSPF también distribuye los tres prefijos estáticos del Data Center. En esa revisión aún faltaba Occidente. La fase 2 documentada más abajo incorpora EIGRP y su exportación a OSPF en R-CORE2; las pruebas nacionales y la revisión de retornos siguen pendientes de evidencia.
 
 ### 10. Pruebas realizadas y evidencias
 
@@ -221,3 +221,54 @@ En R-CENTRAL1 se vieron `O E2 192.168.83.0/26` y `O E2 192.168.93.0/25` vía `10
 
 
 
+
+## 11. Fase 2: Occidente y Norte (Integrante 2)
+
+Actualización del 22 de octubre de 2026. Se documenta la implementación reportada por el integrante 2 y las correcciones del procedimiento. **No se han recibido pruebas finales de conectividad ni se ha auditado el `.pkt` en esta actualización.** Los resultados esperados no se consideran pruebas aprobadas.
+
+El procedimiento completo, los comandos agrupados por equipo y la lista de verificaciones están en [Configuraciones del integrante 2](Documentacion/configuraciones_Integrante2.md).
+
+### 11.1. Topología y nomenclatura definitivas
+
+Occidente utiliza **R-Occidente (2911), SW-1 y SW-2 (2960)**. No se añade SW-0. SW-1 Gi0/1 conecta a R-Occidente Gi0/1; SW-1 Gi0/2 conecta a SW-2 Gi0/1. SW-1 es servidor VTP del dominio `bantech34` (contraseña `cisco`, versión 2), y SW-2 es cliente.
+
+Cajas utiliza SW-1 Fa0/1-7; el rango de Asesores se corrigió a Fa0/8-14 para evitar duplicar Fa0/7. Para SW-2, la guía asigna Fa0/1-7 a Gerencia y Fa0/8-14 a Seguridad; estos puertos deben cotejarse con el cableado real. En total se contemplan 28 PCs de Occidente y 21 de Norte.
+
+En Norte se conservan **Analisis (53), Auditoria (63) y Legal (73)**, conforme al enunciado. Los rótulos Aprobaciones y Monitoreo de la imagen de referencia deben alinearse con Analisis y Legal. Se mantiene el triángulo documentado de SW-3/SW-4/SW-5 y la conexión R-Norte Gi0/1 - SW-3 Fa0/24.
+
+### 11.2. VLAN y direccionamiento
+
+| Sede | VLAN | Nombre | Demanda de hosts | Red | Máscara | Gateway | Siete PCs |
+|---|---:|---|---:|---|---|---|---|
+| Occidente | 13 | Cajas | 45 | `192.168.13.0/26` | `255.255.255.192` | `192.168.13.1` | `192.168.13.2` a `192.168.13.8` |
+| Occidente | 23 | Asesores | 30 | `192.168.23.0/26` | `255.255.255.192` | `192.168.23.1` | `192.168.23.2` a `192.168.23.8` |
+| Occidente | 33 | Gerencia | 10 | `192.168.33.0/28` | `255.255.255.240` | `192.168.33.1` | `192.168.33.2` a `192.168.33.8` |
+| Occidente | 43 | Seguridad | 12 | `192.168.43.0/28` | `255.255.255.240` | `192.168.43.1` | `192.168.43.2` a `192.168.43.8` |
+| Norte | 53 | Analisis | 50 | `192.168.53.0/26` | `255.255.255.192` | `192.168.53.1` | `192.168.53.2` a `192.168.53.8` |
+| Norte | 63 | Auditoria | 25 | `192.168.63.0/27` | `255.255.255.224` | `192.168.63.1` | `192.168.63.2` a `192.168.63.8` |
+| Norte | 73 | Legal | 14 | `192.168.73.0/27` | `255.255.255.224` | `192.168.73.1` | `192.168.73.2` a `192.168.73.8` |
+
+Las máscaras reservan una dirección adicional para el gateway: Asesores usa /26 (30 PCs más gateway), y Legal /27 (14 PCs más gateway). La simulación representa siete dispositivos por área; la ampliación física hasta la demanda total requiere puertos adicionales.
+
+| Enlace | Red | Core | Router de sede |
+|---|---|---|---|
+| CORE2 - Occidente | `10.0.3.0/30` | CORE2 Gi0/1: `10.0.3.1` | R-Occidente Gi0/0: `10.0.3.2` |
+| CORE3 - Norte | `10.0.3.4/30` | CORE3 Gi0/1: `10.0.3.5` | R-Norte Gi0/0: `10.0.3.6` |
+
+### 11.3. Arquitectura y enrutamiento
+
+**Occidente:** SW-1 centraliza la distribución de VLAN mediante VTP y concentra el trunk al router y el enlace a SW-2. R-Occidente realiza Router-on-a-Stick con cuatro subinterfaces en Gi0/1. Esto facilita la administración y separa dominios de broadcast, aunque el router, el switch principal y sus enlaces son puntos únicos de falla. La separación por VLAN no equivale a filtrado de tráfico mediante ACL.
+
+**Norte:** Rapid PVST+ permite utilizar un triángulo físico sin bucles de capa 2. SW-3 es raíz de las tres VLAN (prioridad 4096) por su conexión directa a R-Norte; SW-4 es secundaria (8192) y SW-5 tiene prioridad 12288. Las VLAN se crean localmente con VTP transparente. R-Norte proporciona los gateways mediante subinterfaces. La redundancia protege la pérdida de un enlace entre switches, pero no la caída del router o de SW-3.
+
+Occidente anuncia sus redes mediante **EIGRP AS 34** hacia R-CORE2; Norte utiliza **OSPF 1, área 0** hacia R-CORE3. El procedimiento incluye `redistribute eigrp 34 subnets` en R-CORE2 y una ruta predeterminada en R-Occidente hacia `10.0.3.1`. No se añade redistribución OSPF→EIGRP ni RIP en R-CORE2. El enlace de Occidente se anuncia también en OSPF como interfaz pasiva. La integración de Oriente y las rutas estáticas de Central se conservan.
+
+Esta adición se entrega al integrante 3 para el cierre nacional. Los bloques no contienen filtros route-map; no se afirma que exista filtrado de redistribución ni que la convergencia esté validada.
+
+### 11.4. Evidencia pendiente y relevo
+
+Pendiente: confirmar las IP de las 49 PCs y los puertos de acceso indicados, capturar VTP/VLAN/trunks, vecinos EIGRP/OSPF, tablas de rutas y pings en ambos sentidos entre sedes. En Norte debe demostrarse la recuperación tras cortar temporalmente SW-4 Gi0/1 - SW-3 Gi0/1 y restaurar el enlace.
+
+Se esperan rutas `D` de Occidente en R-CORE2, `O` de Norte en R-CORE3 y `O E2` de Occidente en los demás routers OSPF. R-Occidente utiliza su ruta `S*` para destinos remotos; no se esperan rutas `D EX` remotas con este diseño. Estos son criterios de validación, no resultados medidos.
+
+Guardar configuraciones y `.pkt`, y entregar ese mismo archivo al integrante 3. Revisar conjuntamente la agregación de enlaces exigida en el núcleo: el EtherChannel documentado en el Data Center no demuestra por sí solo cumplimiento de ese requisito del backbone.

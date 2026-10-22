@@ -1,5 +1,8 @@
 # Area Backbone Nucleo de la red
 
+> **Actualización de relevo (22/10/2026):** este documento conserva el registro de su fase. La implementación reportada de Occidente y Norte y sus correcciones se documentan en [Fase 2 - Integrante 2](configuraciones_Integrante2.md). Las menciones históricas a Norte/Occidente pendientes corresponden al estado anterior; la convergencia nacional continúa pendiente de evidencia final.
+
+
 ## Topologia
 
 * Topologia de triangulo/anillo para eliminar los puntos unicos de fallo. Cumple con alta disponibilidad, por si falla el enrutamiento dinamico (OSPF/EIGRP/RIP) recalculará la ruta por el camino alterno sin perder conectividad.

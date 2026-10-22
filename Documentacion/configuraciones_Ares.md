@@ -1,5 +1,8 @@
 # Configuraciones Sede Oriente y Data Center (Arelis)
 
+> **Actualización de relevo (22/10/2026):** este documento conserva el registro de su fase. La implementación reportada de Occidente y Norte y sus correcciones se documentan en [Fase 2 - Integrante 2](configuraciones_Integrante2.md). Las menciones históricas a Norte/Occidente pendientes corresponden al estado anterior; la convergencia nacional continúa pendiente de evidencia final.
+
+
 ## A. Estado después de recuperar `BanTechGT_G3.pkt` (21/10/2026)
 
 **Alcance:** Sede Oriente y Data Center funcionales según CLI, con redundancia LAN/WAN y LACP demostradas. La convergencia final OSPF–EIGRP–RIP aún depende de las sedes Norte/Occidente. El `.pkt` en este paquete se conserva tal cual se subió; no se ejecutó Cisco Packet Tracer automáticamente para validar su contenido binario.
