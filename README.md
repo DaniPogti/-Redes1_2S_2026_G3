@@ -201,7 +201,7 @@ En R-CENTRAL1 se vieron `O E2 192.168.83.0/26` y `O E2 192.168.93.0/25` vía `10
 | HSRP falla MS1 Gi0/1 + caminos alternativos | MS1 prioridad 95, MS2 Active, rutas de respaldo y pings a VLAN 14/24/34 4/4, según prueba previa |
 | Recuperación tras fallo de Packet Tracer | MS1 Active 105 con tracking; MS2 Standby; R-CORE1 usa RIP 100; R-CENTRAL1 aprende VLAN 83/93 vía OSPF |
 
-**Evidencias gráficas del ZIP y rutas relativas compatibles con GitHub:**
+**Evidencias gráficas rutas relativas 
 
 ![Mapa general de BanTech GT](Documentacion/evidencias_Ares/imagen3.png)
 
@@ -272,3 +272,72 @@ Pendiente: confirmar las IP de las 49 PCs y los puertos de acceso indicados, cap
 Se esperan rutas `D` de Occidente en R-CORE2, `O` de Norte en R-CORE3 y `O E2` de Occidente en los demás routers OSPF. R-Occidente utiliza su ruta `S*` para destinos remotos; no se esperan rutas `D EX` remotas con este diseño. Estos son criterios de validación, no resultados medidos.
 
 Guardar configuraciones y `.pkt`, y entregar ese mismo archivo al integrante 3. Revisar conjuntamente la agregación de enlaces exigida en el núcleo: el EtherChannel documentado en el Data Center no demuestra por sí solo cumplimiento de ese requisito del backbone.
+
+
+---
+
+## 12. Validación de integración nacional — integrante 3
+
+
+### 12.1. Convergencia de los dominios de enrutamiento
+
+| Segmento | Verificación realizada | Resultado observado |
+|---|---|---|
+| Occidente — EIGRP AS 34 | Vecindad `R-OCCIDENTE 10.0.3.2` ↔ `R-CORE2 10.0.3.1` | Vecinos activos; R-CORE2 aprendió `192.168.13.0/26` como **D**, distancia 90. |
+| Norte — OSPF área 0 | R-NORTE anuncia sus subredes; R-CORE1 consulta `192.168.53.0/26` | Ruta **O** vía `10.0.0.10`. |
+| Oriente — RIPv2 | R-CORE1 y R-CORE2 consultan `192.168.83.0/26` | Rutas **R**, distancia 100, vía MS1 `10.0.1.1` y MS2 `10.0.1.5`, respectivamente. |
+| Redistribución EIGRP → OSPF | R-CORE2: `redistribute eigrp 34 subnets` | R-NORTE recibió prefijos de Occidente como **O E2**. |
+| Redistribución RIP → OSPF | R-CORE1: `redistribute rip subnets` | R-NORTE recibió los prefijos de Oriente 83/93 como **O E2**. |
+| Segmento estático del Data Center | R-CENTRAL1: `redistribute static subnets` en OSPF | Los prefijos 14/24/34 se observan anunciados al núcleo. |
+
+Los puntos de redistribución verificados permiten la **conectividad funcional entre las cuatro sedes**. En las salidas suministradas **no consta redistribución inversa explícita OSPF → EIGRP o RIP**; Occidente también utiliza una ruta predeterminada hacia R-CORE2. No se atribuye a las pruebas un mecanismo que no se haya observado.
+
+**Evidencia de rutas en R-CORE1 (OSPF y RIP):**
+
+![Rutas de Occidente, Norte y Oriente verificadas en R-CORE1](Documentacion/evidencias_Ares/Captura%20de%20pantalla%202026-10-22%20172627.png)
+
+### 12.2. Pruebas de conectividad entre sedes
+
+| Origen | Destino | Último resultado observado |
+|---|---|---|
+| PC56 Oriente `192.168.83.16` | Gateways Occidente `192.168.13.1`, `192.168.23.1` | 3/4 inicial (VLAN 13); 4/4 (VLAN 23) |
+| PC56 Oriente | Gateways Norte `192.168.53.1`, `192.168.63.1`, `192.168.73.1` | 4/4 en las tres VLAN |
+| PC Occidente `192.168.13.2` | PC56 Oriente `192.168.83.16` | 4/4 |
+| PC Norte `192.168.53.7` | PC56 Oriente `192.168.83.16` | 4/4 |
+| PC Occidente `192.168.13.2` | Server1 Data Center `192.168.14.2` | 4/4 en la repetición (primera prueba: 2/4) |
+| PC Norte `192.168.53.7` | Server1 Data Center | 4/4 |
+| PC Occidente | PC Norte `192.168.53.7` | 4/4 |
+| PC Norte | PC Occidente `192.168.13.2` | 4/4 |
+| Server1 Data Center `192.168.14.2` | PC Occidente `192.168.13.2` | 4/4 |
+| Server1 Data Center | PC Norte `192.168.53.7` | 4/4 |
+
+Las pérdidas iniciales de algunas pruebas se registran tal cual; sus causas no fueron verificadas. Las repeticiones indicadas y el intercambio entre sedes sí muestran conectividad en los escenarios probados.
+
+**Evidencia: PC Occidente → Norte y Data Center:**
+
+![Conectividad desde Occidente hacia Norte y Data Center](Documentacion/evidencias_Ares/Captura%20de%20pantalla%202026-10-22%20172201.png)
+
+**Evidencia: PC Norte → Occidente:**
+
+![Conectividad desde Norte hacia Occidente](Documentacion/evidencias_Ares/Captura%20de%20pantalla%202026-10-22%20172240.png)
+
+**Evidencia: Data Center → Occidente y Norte:**
+
+![Conectividad desde Server1 hacia Occidente y Norte](Documentacion/evidencias_Ares/Captura%20de%20pantalla%202026-10-22%20172346.png)
+
+**Evidencia complementaria de Norte → Oriente y Data Center:**
+
+![Conectividad desde Norte hacia Oriente y Data Center](Documentacion/evidencias_Ares/Captura%20de%20pantalla%202026-10-22%20171646.png)
+
+### 12.3. Disponibilidad de Oriente y Data Center
+
+En las pruebas individuales de Oriente se comprobó HSRP con prioridad **105** en MS1 y **100** en MS2. El seguimiento de `MS1 Gi0/1` reduce en 10 la prioridad cuando el enlace cae; MS2 pasó a *Active*, y se observó acceso a las VLAN 14/24/34 del Data Center por la ruta de respaldo. Tras restaurar el enlace volvió el funcionamiento normal. **La prueba de caída WAN aún no tiene una captura final adjunta de esta copia integrada**, aunque se conservan sus resultados de consola.
+
+En el Data Center, los EtherChannel LACP `Po1` (SW-8↔SW-9) y `Po2` (SW-9↔SW-10) mantuvieron conectividad al deshabilitar temporalmente uno de sus dos puertos miembros. Los enlaces fueron restaurados. **Estas pruebas de acceso a servidores no sustituyen la agregación de enlaces requerida para el backbone.**
+
+**Evidencias de configuración LACP anteriores (puertos agrupados en uso):**
+
+![EtherChannel Po1 en el Data Center](Documentacion/evidencias_Ares/imagen97.png)
+
+![EtherChannel Po2 en el Data Center](Documentacion/evidencias_Ares/imagen105.png)
+
