@@ -287,8 +287,11 @@ MS1 usa prioridad 105 y MS2 100. Al caer MS1 Gi0/1, el decremento de 10 deja MS1
 
 
 ![Topología histórica de BanTech GT incluida en el README](Documentacion/evidencias_Ares/imagen3.png)
-
-
+![alt text](<Documentacion/evidencia topologia/image-1.png>)
+![alt text](<Documentacion/evidencia topologia/image-2.png>) 
+![alt text](<Documentacion/evidencia topologia/image-3.png>) 
+![alt text](<Documentacion/evidencia topologia/image-4.png>) 
+![alt text](<Documentacion/evidencia topologia/image-5.png>) ![alt text](<Documentacion/evidencia topologia/image.png>)
 
 ### Conectividad extremo a extremo
 
